@@ -1,0 +1,66 @@
+# Uploads the jar attached to a GitHub release to CurseForge.
+#
+# The jar is built locally (Silent Gear and Silent Lib are compile-only and not ours to redistribute,
+# so CI can't build it) and attached to the release; this workflow only publishes that file.
+#
+# Setup (repository Settings > Secrets and variables > Actions):
+#   secret   CURSEFORGE_TOKEN       API token from curseforge.com/account/api-tokens
+#   variable CURSEFORGE_PROJECT_ID  numeric Project ID from the CurseForge project page
+name: Publish to CurseForge
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to publish (e.g. v1.2.0)
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  curseforge:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check configuration
+        env:
+          TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+          PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID }}
+        run: |
+          if [ -z "$TOKEN" ] || [ -z "$PROJECT_ID" ]; then
+            echo "::error::Set the CURSEFORGE_TOKEN secret and the CURSEFORGE_PROJECT_ID variable first."
+            exit 1
+          fi
+
+      - name: Download the release jar and notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          mkdir dist
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'sgsim-*.jar' --dir dist
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > CHANGELOG.md
+          count=$(ls dist/*.jar | wc -l)
+          if [ "$count" -ne 1 ]; then
+            echo "::error::Expected exactly one sgsim-*.jar on release $TAG, found $count."
+            exit 1
+          fi
+          echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+
+      - name: Upload to CurseForge
+        uses: Kir-Antipov/mc-publish@v3.3
+        with:
+          curseforge-id: ${{ vars.CURSEFORGE_PROJECT_ID }}
+          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
+          files: dist/*.jar
+          name: Silent Gear Simulator ${{ env.VERSION }}
+          version: ${{ env.VERSION }}
+          version-type: release
+          changelog-file: CHANGELOG.md
+          loaders: neoforge
+          environment: client
+          game-versions: 1.21.1
+          java: 21
+          dependencies: silent-gear(required)

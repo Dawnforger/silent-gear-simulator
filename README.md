@@ -99,6 +99,20 @@ Maven access is needed (NeoForge, Mojang, Parchment).
 Put the built jar in your client's `mods` folder only. The server doesn't need it, and
 `displayTest="IGNORE_ALL_VERSION"` means it never blocks joining.
 
+## Releasing
+
+Publishing a GitHub release uploads its jar to CurseForge (`.github/workflows/publish-curseforge.yml`).
+CI can't build the mod (the Silent Gear jars aren't redistributable), so the jar is built locally:
+
+1. Bump `mod_version` in `gradle.properties`, then `./gradlew build`.
+2. Commit, then `gh release create v<version> build/libs/sgsim-1.21.1-<version>.jar --notes "..."`.
+   The release notes become the CurseForge changelog.
+
+One-time setup, in the repository's Settings > Secrets and variables > Actions: a `CURSEFORGE_TOKEN`
+secret (from curseforge.com/account/api-tokens) and a `CURSEFORGE_PROJECT_ID` variable (the numeric
+Project ID on the CurseForge page). To publish an existing release again, run the workflow by hand
+from the Actions tab with its tag.
+
 ## Known limits
 
 * **Silent Gear's common config is not synced.** `silentgear-common.toml` contains per-property bonus
